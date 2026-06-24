@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>心墙</title>
+<style>
+  /* ===================== 全局・水彩低饱和配色 ===================== */
+  :root{
+    --paper:#f4f0ea;        /* 纸张底色 */
+    --ink:#5b5750;          /* 主文字 */
+    --ink-soft:#8a857d;     /* 次要文字 */
+    --wall:#cfc8bd;         /* 墙体灰白 */
+    --wall-dark:#b3aaa0;    /* 墙体阴影 */
+    --crack:#9c8f86;        /* 裂痕 */
+    --accent:#c8a59a;       /* 暖粉 (心意) */
+    --accent2:#9fb0a6;      /* 雾绿 (沟通) */
+    --line:#ded7cc;
+    --shadow:0 8px 30px rgba(91,87,80,.12);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;margin:0;}
+  body{
+    font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",serif;
+    background:
+      radial-gradient(120% 80% at 50% -10%, #faf7f1 0%, var(--paper) 55%, #ebe5db 100%);
+    color:var(--ink);
+    display:flex;align-items:center;justify-content:center;
+    overflow:hidden;letter-spacing:.02em;
+  }
+  /* 纸张噪点纹理 */
+  body::after{
+    content:"";position:fixed;inset:0;pointer-events:none;opacity:.04;z-index:999;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  #app{
+    width:min(720px,96vw);height:min(900px,96vh);
+    background:rgba(255,253,249,.72);
+    border:1px solid var(--line);
+    border-radius:22px;box-shadow:var(--shadow);
+    position:relative;overflow:hidden;display:flex;flex-direction:column;
+    backdrop-filter:blur(2px);
+  }
+
+  /* ===================== 顶栏 ===================== */
+  #topbar{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:14px 20px;border-bottom:1px solid var(--line);
+    font-size:13px;color:var(--ink-soft);flex:0 0 auto;
+  }
+  #topbar .title{font-size:15px;letter-spacing:.35em;color:var(--ink);}
+  #meter{display:flex;align-items:center;gap:8px;}
+  #meter .bricks{display:flex;gap:2px;}
+  #meter .brick{width:9px;height:13px;border-radius:1px;background:var(--line);
+    transition:background .5s, transform .5s;}
+  #meter .brick.on{background:var(--wall-dark);}
+  #meter .num{font-variant-numeric:tabular-nums;min-width:48px;text-align:right;}
+  .tb-btn{cursor:pointer;padding:4px 10px;border:1px solid var(--line);border-radius:20px;
+    background:transparent;color:var(--ink-soft);font-size:12px;transition:.25s;}
+  .tb-btn:hover{color:var(--ink);border-color:var(--wall-dark);}
+
+  /* ===================== 舞台 ===================== */
+  #stage{flex:1 1 auto;position:relative;overflow:hidden;}
+  .screen{position:absolute;inset:0;display:flex;flex-direction:column;
+    opacity:0;pointer-events:none;transition:opacity .8s ease;}
+  .screen.active{opacity:1;pointer-events:auto;}
+
+  /* 场景插画区 */
+  .scene-art{flex:1 1 auto;position:relative;min-height:0;}
+  .scene-art svg{width:100%;height:100%;display:block;}
+
+  /* 可点击交互物品 */
+  .hotspot{position:absolute;cursor:pointer;border-radius:50%;
+    width:46px;height:46px;transform:translate(-50%,-50%);
+    display:flex;align-items:center;justify-content:center;}
+  .hotspot::before{content:"";position:absolute;inset:0;border-radius:50%;
+    background:rgba(200,165,154,.22);animation:pulse 2.4s infinite ease-out;}
+  .hotspot.found::before{animation:none;background:rgba(159,176,166,.18);}
+  .hotspot .dot{width:11px;height:11px;border-radius:50%;background:var(--accent);
+    box-shadow:0 0 0 4px rgba(200,165,154,.25);position:relative;z-index:1;}
+  .hotspot.found .dot{background:var(--accent2);box-shadow:0 0 0 4px rgba(159,176,166,.22);}
+  @keyframes pulse{0%{transform:scale(.6);opacity:.9}80%,100%{transform:scale(2.2);opacity:0}}
+
+  /* 对话 / 旁白区 */
+  .dialogue{flex:0 0 auto;padding:22px 26px 24px;border-top:1px solid var(--line);
+    background:rgba(255,253,249,.92);min-height:210px;display:flex;flex-direction:column;}
+  .speaker{font-size:12px;color:var(--accent);letter-spacing:.25em;margin-bottom:8px;height:16px;}
+  .line{font-size:17px;line-height:1.95;color:var(--ink);flex:1 1 auto;}
+  .line .cursor{display:inline-block;width:7px;color:var(--accent);animation:blink 1s steps(1) infinite;}
+  @keyframes blink{50%{opacity:0}}
+
+  /* 选项 */
+  .choices{display:flex;flex-direction:column;gap:10px;margin-top:14px;}
+  .choice{cursor:pointer;text-align:left;padding:13px 18px;border:1px solid var(--line);
+    border-radius:14px;background:rgba(255,255,255,.5);color:var(--ink);
+    font-size:15px;line-height:1.5;transition:.28s;font-family:inherit;}
+  .choice:hover{border-color:var(--accent);background:rgba(200,165,154,.08);transform:translateY(-1px);}
+  .choice .tag{float:right;font-size:11px;color:var(--ink-soft);opacity:.0;transition:.3s;}
+  .next-hint{margin-top:14px;font-size:13px;color:var(--ink-soft);text-align:center;
+    cursor:pointer;opacity:.7;transition:.3s;}
+  .next-hint:hover{opacity:1;}
+
+  /* 浮层 弹窗 (线索 / 通用) */
+  .modal-mask{position:absolute;inset:0;background:rgba(60,56,50,.32);
+    display:none;align-items:center;justify-content:center;z-index:50;padding:30px;
+    backdrop-filter:blur(3px);}
+  .modal-mask.show{display:flex;}
+  .modal{background:var(--paper);border:1px solid var(--line);border-radius:18px;
+    max-width:440px;width:100%;padding:26px 26px 22px;box-shadow:var(--shadow);
+    animation:rise .4s ease;}
+  @keyframes rise{from{transform:translateY(14px);opacity:0}to{transform:none;opacity:1}}
+  .modal .clue-label{font-size:12px;letter-spacing:.2em;color:var(--accent2);margin-bottom:10px;}
+  .modal .clue-title{font-size:17px;margin-bottom:12px;color:var(--ink);}
+  .modal .clue-text{font-size:15px;line-height:1.9;color:var(--ink);white-space:pre-wrap;}
+  .modal .m-close{margin-top:20px;text-align:center;}
+
+  /* ===================== 开篇 / 结局 / 图鉴 通用 ===================== */
+  .center-screen{position:absolute;inset:0;display:none;flex-direction:column;
+    align-items:center;justify-content:center;text-align:center;padding:40px;z-index:40;
+    background:radial-gradient(120% 80% at 50% 0%, #faf7f1, #ebe5db);overflow-y:auto;}
+  .center-screen.show{display:flex;}
+  .big-title{font-size:46px;letter-spacing:.5em;color:var(--ink);margin:0 0 6px;
+    text-indent:.5em;}
+  .subtitle{font-size:13px;letter-spacing:.4em;color:var(--ink-soft);margin-bottom:30px;}
+  .poem{font-size:16px;line-height:2.3;color:var(--ink-soft);margin-bottom:34px;max-width:420px;}
+  .btn{cursor:pointer;padding:12px 30px;border:1px solid var(--wall-dark);border-radius:30px;
+    background:rgba(255,255,255,.4);color:var(--ink);font-size:15px;margin:7px;
+    transition:.3s;font-family:inherit;letter-spacing:.15em;}
+  .btn:hover{background:var(--accent);color:#fff;border-color:var(--accent);}
+  .btn.ghost{border-color:var(--line);color:var(--ink-soft);}
+  .btn.ghost:hover{background:rgba(159,176,166,.18);color:var(--ink);border-color:var(--accent2);}
+
+  /* 图鉴 */
+  #gallery .g-wrap{width:100%;max-width:560px;text-align:left;}
+  #gallery h2{font-size:20px;letter-spacing:.3em;text-align:center;color:var(--ink);}
+  .g-section{margin:18px 0;}
+  .g-section h3{font-size:13px;color:var(--accent);letter-spacing:.2em;border-bottom:1px solid var(--line);
+    padding-bottom:6px;margin-bottom:10px;}
+  .g-item{padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.5);
+    border:1px solid var(--line);margin-bottom:8px;font-size:14px;line-height:1.7;}
+  .g-item.locked{color:#bdb6ab;font-style:italic;background:transparent;border-style:dashed;}
+  .g-item .g-t{color:var(--ink);font-size:13px;letter-spacing:.1em;display:block;margin-bottom:3px;}
+  .g-item .g-t .badge{float:right;font-size:11px;}
+  .badge.up{color:var(--wall-dark);} .badge.down{color:var(--accent2);}
+
+  /* 章节标题卡 */
+  .chapter-card{position:absolute;inset:0;display:none;flex-direction:column;
+    align-items:center;justify-content:center;text-align:center;z-index:45;
+    background:radial-gradient(120% 80% at 50% 40%, #f7f3ec, #e6e0d5);}
+  .chapter-card.show{display:flex;animation:fade .8s;}
+  @keyframes fade{from{opacity:0}to{opacity:1}}
+  .chapter-card .ch-no{font-size:13px;letter-spacing:.5em;color:var(--accent);}
+  .chapter-card .ch-name{font-size:34px;letter-spacing:.3em;margin:14px 0;color:var(--ink);}
+  .chapter-card .ch-sub{font-size:14px;color:var(--ink-soft);letter-spacing:.2em;font-style:italic;}
+
+  .toast{position:absolute;bottom:18px;left:50%;transform:translateX(-50%) translateY(20px);
+    background:rgba(91,87,80,.92);color:#fff;padding:9px 18px;border-radius:20px;font-size:13px;
+    opacity:0;transition:.4s;z-index:80;pointer-events:none;letter-spacing:.1em;}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+
+  .wall-note{font-size:14px;color:var(--ink-soft);font-style:italic;line-height:2;
+    max-width:400px;margin-top:18px;}
+  .fade-in{animation:fade .9s ease;}
+
+  /* 音乐按钮 */
+  #mus{position:absolute;bottom:14px;right:16px;z-index:90;width:34px;height:34px;
+    border-radius:50%;border:1px solid var(--line);background:rgba(255,255,255,.6);
+    cursor:pointer;color:var(--ink-soft);font-size:14px;display:flex;align-items:center;
+    justify-content:center;transition:.3s;}
+  #mus:hover{color:var(--ink);border-color:var(--accent);}
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- 顶栏 -->
+  <div id="topbar">
+    <span class="title">心 墙</span>
+    <div id="meter" title="心墙值 — 越高，两人之间的墙越厚">
+      <span style="font-size:11px">心墙</span>
+      <span class="bricks" id="bricks"></span>
+      <span class="num" id="meterNum">0</span>
+    </div>
+    <button class="tb-btn" id="galleryBtn">回忆图鉴</button>
+  </div>
+
+  <!-- 舞台 -->
+  <div id="stage">
+    <!-- 各场景 screen 动态注入 -->
+
+    <!-- 开篇 -->
+    <div class="center-screen show" id="startScreen">
+      <div class="wall-illust" style="margin-bottom:26px">
+        <svg width="150" height="150" viewBox="0 0 150 150">
+          <rect x="62" y="20" width="26" height="110" rx="2" fill="#cfc8bd"/>
+          <line x1="75" y1="20" x2="75" y2="130" stroke="#b3aaa0" stroke-width="1"/>
+          <circle cx="40" cy="78" r="20" fill="#c8a59a" opacity=".5"/>
+          <circle cx="110" cy="78" r="20" fill="#9fb0a6" opacity=".5"/>
+        </svg>
+      </div>
+      <h1 class="big-title">心墙</h1>
+      <div class="subtitle">一 道 看 不 见 的 墙</div>
+      <div class="poem">
+        我们总习惯把真心话藏起来，<br>
+        一次次沉默，筑起看不见的心墙。<br>
+        你愿意试着，一点点拆墙吗？
+      </div>
+      <div>
+        <button class="btn" onclick="Game.start()">开始故事</button>
+        <button class="btn ghost" onclick="Game.openGallery()">回忆图鉴</button>
+      </div>
+    </div>
+
+    <!-- 章节标题卡 -->
+    <div class="chapter-card" id="chapterCard">
+      <div class="ch-no" id="chNo"></div>
+      <div class="ch-name" id="chName"></div>
+      <div class="ch-sub" id="chSub"></div>
+    </div>
+
+    <!-- 线索弹窗 -->
+    <div class="modal-mask" id="clueMask">
+      <div class="modal">
+        <div class="clue-label">拾 起 一 段 线 索</div>
+        <div class="clue-title" id="clueTitle"></div>
+        <div class="clue-text" id="clueText"></div>
+        <div class="m-close"><button class="btn ghost" onclick="Game.closeClue()">收好它</button></div>
+      </div>
+    </div>
+
+    <!-- 结局 -->
+    <div class="center-screen" id="endScreen"></div>
+
+    <!-- 图鉴 -->
+    <div class="center-screen" id="gallery"></div>
+
+    <div class="toast" id="toast"></div>
+    <button id="mus" title="背景音乐">♪</button>
+  </div>
+</div>
+
+<script src="story.js"></script>
+<script>
+/* ============================================================
+   《心墙》— 文字互动解谜 / 叙事引擎
+   （所有剧情文案在 story.js 里，本文件只负责游戏逻辑与渲染）
+   纯前端单文件 · 数据驱动 · localStorage 保存图鉴
+   ============================================================ */
+
+/* ---------- 1. 全局数值系统 ---------- */
+const State = {
+  wall: 0,          // 心墙值，初始 0
+  chapter: 0,
+  found: {},        // 已点亮的交互物品 id
+  choicesLog: [],   // 本周目选择记录
+};
+
+/* 持久化图鉴（跨周目） */
+const SAVE_KEY = "heartwall_save_v1";
+const Save = {
+  data: { clues:{}, endings:{}, eggs:{}, perfectStreak:false },
+  load(){ try{ const s=JSON.parse(localStorage.getItem(SAVE_KEY)); if(s) this.data={...this.data,...s}; }catch(e){} },
+  flush(){ try{ localStorage.setItem(SAVE_KEY, JSON.stringify(this.data)); }catch(e){} },
+};
+Save.load();
+
+/* ---------- 2. 剧情数据：全部来自 story.js ---------- */
+if(!window.STORY){ document.body.innerHTML =
+  '<div style="margin:auto;max-width:420px;color:#8a857d;font-family:sans-serif;line-height:1.9">'
+  +'未能加载剧情文件 <b>story.js</b>。<br>请确认它和 index.html 放在同一个文件夹里。</div>'; }
+
+const CHAPTERS = (window.STORY && window.STORY.chapters) || [];
+const ENDINGS  = (window.STORY && window.STORY.endings)  || {};
+
+/* ---------- 4. SVG 场景插画（简约水彩静态插画） ---------- */
+function sceneSVG(kind){
+  const base = {
+    studyroom:`
+      <rect width="100%" height="100%" fill="#f3eee6"/>
+      <rect x="0" y="62%" width="100%" height="38%" fill="#e8e0d3"/>
+      <rect x="6%" y="14%" width="30%" height="34%" rx="3" fill="#eee7da" stroke="#ddd4c5"/>
+      <line x1="6%" y1="26%" x2="36%" y2="26%" stroke="#ddd4c5"/>
+      <line x1="6%" y1="38%" x2="36%" y2="38%" stroke="#ddd4c5"/>
+      <line x1="21%" y1="14%" x2="21%" y2="48%" stroke="#ddd4c5"/>
+      <rect x="10%" y="60%" width="34%" height="6%" fill="#cbbfa9"/>
+      <rect x="56%" y="60%" width="34%" height="6%" fill="#cbbfa9"/>
+      <rect x="46%" y="40%" width="8%" height="26%" fill="#c8a59a" opacity=".55"/>
+      <text x="50%" y="92%" text-anchor="middle" fill="#b6ab9a" font-size="13" letter-spacing="3">自 习 室</text>`,
+    room:`
+      <rect width="100%" height="100%" fill="#efe7dc"/>
+      <rect x="0" y="0" width="100%" height="58%" fill="#f3ece1"/>
+      <circle cx="50%" cy="20%" r="42" fill="#f6e4c8" opacity=".7"/>
+      <rect x="12%" y="58%" width="76%" height="20%" rx="10" fill="#d6c9b6"/>
+      <rect x="20%" y="52%" width="16%" height="10%" rx="4" fill="#c8a59a" opacity=".55"/>
+      <rect x="64%" y="52%" width="16%" height="10%" rx="4" fill="#9fb0a6" opacity=".55"/>
+      <text x="50%" y="92%" text-anchor="middle" fill="#b6ab9a" font-size="13" letter-spacing="3">出 租 屋 的 夜</text>`,
+    station:`
+      <rect width="100%" height="100%" fill="#eef0ee"/>
+      <rect x="0" y="0" width="100%" height="40%" fill="#f0f1ef"/>
+      <rect x="0" y="40%" width="100%" height="3%" fill="#d7d2c6"/>
+      <rect x="8%" y="12%" width="84%" height="14%" rx="4" fill="#e3e6e2" stroke="#d2d6cf"/>
+      <text x="50%" y="22%" text-anchor="middle" fill="#9aa39a" font-size="12" letter-spacing="4">A12  ·  检 票 中</text>
+      <rect x="0" y="74%" width="100%" height="26%" fill="#e6e2d6"/>
+      <rect x="24%" y="56%" width="12%" height="18%" rx="3" fill="#c8a59a" opacity=".5"/>
+      <rect x="64%" y="56%" width="12%" height="18%" rx="3" fill="#9fb0a6" opacity=".5"/>
+      <text x="50%" y="92%" text-anchor="middle" fill="#a9b0a8" font-size="13" letter-spacing="3">高 铁 站 候 车 厅</text>`,
+  };
+  return `<svg viewBox="0 0 600 380" preserveAspectRatio="xMidYMid slice">${base[kind]||base.studyroom}</svg>`;
+}
+
+/* 心墙可视化（裂痕 / 加厚 / 崩塌） */
+function wallSVG(state, color){
+  // state: thin / crack / thick / sealed / broken
+  const c = color||"#cfc8bd", dk="#b3aaa0", cr="#8f8378";
+  const brick=(x,y,w)=>`<rect x="${x}" y="${y}" width="${w}" height="22" rx="2" fill="${c}" stroke="${dk}" stroke-width="1"/>`;
+  let bricks="";
+  const rows=[[10,40,80,150,225],[40,10,95,170,240],[10,40,80,150,225],[40,10,95,170,240],[10,40,80,150,225]];
+  rows.forEach((r,ri)=>{ r.forEach(()=>{}); });
+  // 5 行错缝砖墙
+  for(let ri=0;ri<5;ri++){
+    const off = ri%2? -25:0;
+    for(let xi=-1;xi<6;xi++){ bricks+=brick(off+xi*52, 10+ri*26, 50); }
+  }
+  let overlay="";
+  if(state==="crack"||state==="broken"){
+    overlay+=`<path d="M150 6 L140 50 L165 95 L150 140" stroke="${cr}" stroke-width="2.4" fill="none" opacity=".9"/>
+              <path d="M150 50 L120 70 M165 95 L195 80" stroke="${cr}" stroke-width="1.6" fill="none" opacity=".7"/>`;
+  }
+  if(state==="broken"){
+    overlay+=`<path d="M90 6 L110 60 L80 110 L120 140" stroke="${cr}" stroke-width="2" fill="none" opacity=".8"/>
+              <path d="M210 6 L190 60 L220 110" stroke="${cr}" stroke-width="2" fill="none" opacity=".8"/>
+              <g opacity=".55"><rect x="40" y="120" width="46" height="20" rx="2" fill="${c}" transform="rotate(14 60 130)"/>
+              <rect x="210" y="118" width="46" height="20" rx="2" fill="${c}" transform="rotate(-12 230 128)"/></g>`;
+  }
+  if(state==="thick"||state==="sealed"){
+    overlay+=`<rect x="-30" y="6" width="360" height="138" fill="${dk}" opacity="${state==="sealed"?.34:.16}"/>`;
+  }
+  return `<svg width="300" height="160" viewBox="0 0 300 160">${bricks}${overlay}</svg>`;
+}
+
+/* ---------- 5. 引擎 ---------- */
+const $ = s=>document.querySelector(s);
+const stage = $("#stage");
+
+const Game = {
+  typer:null,
+
+  start(){
+    State.wall=0; State.chapter=0; State.found={}; State.choicesLog=[];
+    this.updateMeter();
+    hide("#startScreen"); hide("#gallery"); hide("#endScreen");
+    this.enterChapter(0);
+  },
+
+  /* 章节进入：先放标题卡，再进场景 */
+  enterChapter(idx){
+    State.chapter=idx;
+    const ch=CHAPTERS[idx];
+    $("#chNo").textContent=ch.no;
+    $("#chName").textContent=ch.name;
+    $("#chSub").textContent="「 "+ch.sub+" 」";
+    const card=$("#chapterCard"); card.classList.add("show");
+    setTimeout(()=>{ card.classList.remove("show"); this.buildScene(ch); }, 2400);
+  },
+
+  /* 构建一个章节场景 screen */
+  buildScene(ch){
+    // 清除旧 screen
+    document.querySelectorAll(".screen").forEach(e=>e.remove());
+    const sc=document.createElement("div");
+    sc.className="screen";
+    sc.innerHTML=`
+      <div class="scene-art" id="art">${sceneSVG(ch.art)}</div>
+      <div class="dialogue">
+        <div class="speaker" id="sp"></div>
+        <div class="line" id="line"></div>
+        <div class="choices" id="choices" style="display:none"></div>
+        <div class="next-hint" id="nextHint" style="display:none" onclick="Game.advance()">轻触继续 ›</div>
+      </div>`;
+    stage.insertBefore(sc, $("#chapterCard"));
+    requestAnimationFrame(()=>sc.classList.add("active"));
+    this.curScreen=sc;
+
+    // 放置交互物品
+    const art=sc.querySelector("#art");
+    ch.hotspots.forEach(h=>{
+      const el=document.createElement("div");
+      el.className="hotspot"+(Save.data.clues[h.id]?"":"");
+      el.style.left=h.x+"%"; el.style.top=h.y+"%";
+      el.innerHTML='<span class="dot"></span>';
+      el.onclick=()=>this.pickClue(ch,h,el);
+      art.appendChild(el);
+      if(State.found[h.id]) el.classList.add("found");
+    });
+
+    // 播放章节开场旁白
+    this.queue = ch.intro.slice();
+    this.phase="intro";
+    this.advance();
+  },
+
+  /* 逐句推进对话 */
+  advance(){
+    const line=$("#line"), sp=$("#sp"), hint=$("#nextHint");
+    if(this.typer){ // 若正在打字，先一次性显示
+      clearInterval(this.typer); this.typer=null;
+      line.innerHTML=this._full; hint.style.display="block"; return;
+    }
+    if(this.queue.length===0){ this.onQueueEnd(); return; }
+    const item=this.queue.shift();
+    sp.textContent=item.sp||"";
+    hint.style.display="none";
+    this.typeLine(line, item.t, ()=>{
+      hint.style.display = this.queue.length>0 ? "block" : "block";
+      if(this.queue.length===0) this.onQueueEnd(true);
+    });
+  },
+
+  typeLine(el, text, done){
+    el.innerHTML=""; this._full=text;
+    let i=0;
+    el.innerHTML='<span class="cursor">▍</span>';
+    this.typer=setInterval(()=>{
+      i++;
+      el.innerHTML=text.slice(0,i)+'<span class="cursor">▍</span>';
+      if(i>=text.length){ clearInterval(this.typer); this.typer=null;
+        el.innerHTML=text; done&&done(); }
+    },42);
+  },
+
+  onQueueEnd(typed){
+    // intro 结束 → 等待玩家点物品后进入 pivot；这里给出提示
+    if(this.phase==="intro"){
+      $("#nextHint").textContent="（点亮场景里的线索，或轻触继续 ›）";
+      $("#nextHint").onclick=()=>this.toPivot();
+    } else if(this.phase==="pivot"){
+      this.showChoices();
+    } else if(this.phase==="result"){
+      this.toClosing();
+    } else if(this.phase==="closing"){
+      this.afterChapter();
+    }
+  },
+
+  toPivot(){
+    const ch=CHAPTERS[State.chapter];
+    $("#nextHint").onclick=()=>Game.advance();
+    this.phase="pivot";
+    this.queue=ch.pivot.slice();
+    this.advance();
+  },
+
+  showChoices(){
+    const ch=CHAPTERS[State.chapter];
+    $("#nextHint").style.display="none";
+    const box=$("#choices"); box.style.display="flex"; box.innerHTML="";
+    ch.choices.forEach((c,i)=>{
+      const b=document.createElement("button");
+      b.className="choice";
+      b.innerHTML=c.text+`<span class="tag">${c.d>0?"+":""}${c.d}</span>`;
+      b.onclick=()=>this.choose(ch,c);
+      box.appendChild(b);
+    });
+  },
+
+  choose(ch,c){
+    // 数值变动
+    State.wall += c.d;
+    State.choicesLog.push({chapter:ch.no, text:c.text, d:c.d});
+    this.updateMeter(true);
+    // 完美选择连击（用于隐藏插画）
+    if(c.perfect===true){ this._perfectCount=(this._perfectCount||0)+1; }
+    else this._perfectBroken=true;
+
+    $("#choices").style.display="none";
+
+    // 第三章终极抉择 → 直接结局
+    if(c.final){ this.toEnding(); return; }
+
+    // 显示结果旁白 + 墙体变化
+    this.phase="result";
+    this._resultWall=c.wall;
+    this.queue=[{sp:"", t:c.result}];
+    this.advance();
+  },
+
+  toClosing(){
+    const ch=CHAPTERS[State.chapter];
+    // 在插画区叠加心墙可视化
+    this.renderWallInScene();
+    this.phase="closing";
+    const lines=[];
+    if(this._resultWall) lines.push({sp:"", t:"【 "+this._resultWall+" 】"});
+    if(ch.closing) lines.push({sp:"", t:ch.closing});
+    this.queue=lines;
+    this.advance();
+  },
+
+  renderWallInScene(){
+    // 根据当前心墙值推断墙体状态
+    let st="thin";
+    const w=State.wall;
+    if(this._resultWall && /裂痕/.test(this._resultWall)) st="crack";
+    if(this._resultWall && /加厚|隔断/.test(this._resultWall)) st="thick";
+    const art=$("#art");
+    let ov=art.querySelector(".wall-overlay");
+    if(!ov){ ov=document.createElement("div"); ov.className="wall-overlay";
+      ov.style.cssText="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(.9);opacity:0;transition:opacity 1s, transform 1s;";
+      art.appendChild(ov); }
+    ov.innerHTML=wallSVG(st);
+    requestAnimationFrame(()=>{ ov.style.opacity="1"; ov.style.transform="translate(-50%,-50%) scale(1)"; });
+  },
+
+  afterChapter(){
+    // 检查隐藏日记（本章所有物品点亮）
+    const ch=CHAPTERS[State.chapter];
+    const allFound=ch.hotspots.every(h=>State.found[h.id]);
+    if(allFound && ch.egg && !Save.data.eggs[ch.egg.id]){
+      Save.data.eggs[ch.egg.id]=ch.egg; Save.flush();
+      this.showClue(ch.egg.title, ch.egg.text, true);
+      this._pendingNext=true;
+      return;
+    }
+    this.gotoNextChapter();
+  },
+
+  gotoNextChapter(){
+    if(State.chapter < CHAPTERS.length-1){
+      this.enterChapter(State.chapter+1);
+    } else {
+      this.toEnding();
+    }
+  },
+
+  /* ---------- 线索拾取 ---------- */
+  pickClue(ch,h,el){
+    State.found[h.id]=true;
+    el.classList.add("found");
+    Save.data.clues[h.id]={title:h.title, text:h.text, ch:ch.no};
+    Save.flush();
+    this.showClue(h.title, h.text);
+  },
+  showClue(title,text,isEgg){
+    $("#clueTitle").textContent=title;
+    $("#clueText").textContent=text;
+    $("#clueMask .clue-label").textContent= isEgg? "解 锁 隐 藏 日 记":"拾 起 一 段 线 索";
+    $("#clueMask").classList.add("show");
+  },
+  closeClue(){
+    $("#clueMask").classList.remove("show");
+    if(this._pendingNext){ this._pendingNext=false; this.gotoNextChapter(); }
+  },
+
+  /* ---------- 结局 ---------- */
+  toEnding(){
+    let key;
+    if(State.wall>=10) key="far";
+    else if(State.wall>=3) key="mid";
+    else key="near";
+    const e=ENDINGS[key];
+    Save.data.endings[e.id]=true;
+
+    const SE = (window.STORY && window.STORY.specialEggs) || {};
+    // 完美结局彩蛋：三章全坦诚
+    const perfect = (this._perfectCount>=3 && !this._perfectBroken);
+    if(perfect && SE.egg_nowall){ Save.data.eggs["egg_nowall"]={title:SE.egg_nowall.title, text:SE.egg_nowall.text}; }
+
+    // 全结局解锁 → 番外
+    const allEnd = ["end_far","end_mid","end_near"].every(k=>Save.data.endings[k]);
+    if(allEnd && SE.egg_reunion){ Save.data.eggs["egg_reunion"]={title:SE.egg_reunion.title, text:SE.egg_reunion.text}; }
+    Save.flush();
+
+    this.renderEnding(e, perfect);
+  },
+
+  renderEnding(e, perfect){
+    document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
+    const scr=$("#endScreen");
+    scr.innerHTML=`
+      <div class="fade-in" style="display:flex;flex-direction:column;align-items:center">
+        <div style="margin-bottom:20px">${wallSVG(e.wall, e.color)}</div>
+        <div class="subtitle" style="color:${e.color}">结 局 · ${e.cond}</div>
+        <h1 class="big-title" style="font-size:36px;letter-spacing:.4em">${e.name}</h1>
+        <div class="poem" style="margin:18px 0 8px;white-space:pre-line">${e.story}</div>
+        <div class="wall-note" style="color:${e.color};white-space:pre-line;font-style:italic;font-size:16px">${e.mono}</div>
+        <div style="margin:14px 0 4px;font-size:13px;color:var(--ink-soft)">最终心墙值：<b style="color:${e.color}">${State.wall}</b></div>
+        ${perfect?'<div style="margin-top:10px;font-size:13px;color:var(--accent2)">★ 三章全坦诚 · 解锁特殊插画《无墙》</div>':''}
+        <div style="margin-top:26px">
+          <button class="btn" onclick="Game.start()">重新开始</button>
+          <button class="btn ghost" onclick="Game.openGallery()">保存 / 查看图鉴</button>
+        </div>
+      </div>`;
+    scr.classList.add("show");
+    this.toast("结局已存入回忆图鉴");
+  },
+
+  /* ---------- 图鉴 ---------- */
+  openGallery(){ this.renderGallery(); $("#gallery").classList.add("show");
+    hide("#startScreen"); hide("#endScreen"); },
+  closeGallery(){ $("#gallery").classList.remove("show");
+    // 若没有进行中的章节，回到开篇
+    if(!this.curScreen || !document.querySelector(".screen")) $("#startScreen").classList.add("show");
+  },
+  renderGallery(){
+    const d=Save.data;
+    const clueIds = CHAPTERS.flatMap(c=>c.hotspots.map(h=>({...h, ch:c.no})));
+    const clueHTML = clueIds.map(h=>{
+      const got=d.clues[h.id];
+      return `<div class="g-item ${got?'':'locked'}">
+        <span class="g-t">${h.ch} · ${got?h.title:'？？？'}</span>
+        ${got? got.text.replace(/\n/g,'<br>') : '尚未拾起这段线索'}</div>`;
+    }).join("");
+
+    const endHTML = Object.values(ENDINGS).map(e=>{
+      const got=d.endings[e.id];
+      return `<div class="g-item ${got?'':'locked'}">
+        <span class="g-t">${got?e.name:'？？？'} <span style="float:right;font-size:11px;color:var(--ink-soft)">${e.cond}</span></span>
+        ${got? e.mono.replace(/\n/g,'<br>') : '尚未抵达这个结局'}</div>`;
+    }).join("");
+
+    const eggDefs=[
+      {id:"egg_ch1"},{id:"egg_ch2"},{id:"egg_ch3"},
+      {id:"egg_nowall"},{id:"egg_reunion"}
+    ];
+    const eggHTML = eggDefs.map(x=>{
+      const e=d.eggs[x.id];
+      return `<div class="g-item ${e?'':'locked'}">
+        <span class="g-t">${e?'★ '+e.title:'★ 隐藏内容未解锁'}</span>
+        ${e? e.text.replace(/\n/g,'<br>') : '继续游戏，点亮全部线索 / 达成特定结局来解锁'}</div>`;
+    }).join("");
+
+    const total = clueIds.length, gotN=clueIds.filter(h=>d.clues[h.id]).length;
+    $("#gallery").innerHTML=`
+      <div class="g-wrap">
+        <h2>回 忆 图 鉴</h2>
+        <p style="text-align:center;color:var(--ink-soft);font-size:13px;margin:6px 0 4px">
+          线索 ${gotN}/${total} · 结局 ${Object.values(ENDINGS).filter(e=>d.endings[e.id]).length}/3 ·
+          隐藏 ${eggDefs.filter(x=>d.eggs[x.id]).length}/${eggDefs.length}</p>
+        <div class="g-section"><h3>拾 起 的 线 索</h3>${clueHTML}</div>
+        <div class="g-section"><h3>抵 达 的 结 局</h3>${endHTML}</div>
+        <div class="g-section"><h3>隐 藏 · 日记 / 番外</h3>${eggHTML}</div>
+        <div style="text-align:center;margin:10px 0 20px">
+          <button class="btn ghost" onclick="Game.closeGallery()">返回</button>
+          <button class="btn ghost" onclick="Game.wipe()" style="border-color:#e0cdc7">清空存档</button>
+        </div>
+      </div>`;
+  },
+  wipe(){ if(confirm("确定清空所有图鉴存档吗？")){ localStorage.removeItem(SAVE_KEY);
+    Save.data={clues:{},endings:{},eggs:{},perfectStreak:false}; this.renderGallery(); } },
+
+  /* ---------- 工具 ---------- */
+  updateMeter(animate){
+    const max=12;
+    const wrap=$("#bricks");
+    if(wrap.children.length===0){ for(let i=0;i<max;i++){ const b=document.createElement("span"); b.className="brick"; wrap.appendChild(b);} }
+    const w=Math.max(0,State.wall);
+    [...wrap.children].forEach((b,i)=>{ b.classList.toggle("on", i<w); });
+    $("#meterNum").textContent=State.wall;
+    if(animate){ const m=$("#meter"); m.animate([{transform:'scale(1)'},{transform:'scale(1.06)'},{transform:'scale(1)'}],{duration:400}); }
+  },
+  toast(msg){ const t=$("#toast"); t.textContent=msg; t.classList.add("show");
+    clearTimeout(this._tt); this._tt=setTimeout(()=>t.classList.remove("show"),2200); },
+};
+function hide(sel){ const e=$(sel); e&&e.classList.remove("show"); }
+$("#galleryBtn").onclick=()=>Game.openGallery();
+
+/* ---------- 6. 背景音乐：WebAudio 生成式钢琴轻音乐 ---------- */
+const Music = (()=>{
+  let ctx, on=false, timer, gain;
+  const scale=[0,2,4,7,9,12,16]; // 五声音阶柔和
+  const baseFreq=220;
+  function note(){
+    if(!on) return;
+    const t=ctx.currentTime;
+    const semis = scale[Math.floor(rnd()*scale.length)] + (rnd()<.3?12:0);
+    const f=baseFreq*Math.pow(2,semis/12);
+    const o=ctx.createOscillator(), g=ctx.createGain();
+    o.type="sine"; o.frequency.value=f;
+    o.connect(g); g.connect(gain);
+    g.gain.setValueAtTime(0,t);
+    g.gain.linearRampToValueAtTime(.18, t+.04);
+    g.gain.exponentialRampToValueAtTime(.001, t+2.6);
+    o.start(t); o.stop(t+2.8);
+    // 偶尔加一个低八度衬底
+    if(rnd()<.4){
+      const o2=ctx.createOscillator(),g2=ctx.createGain();
+      o2.type="sine"; o2.frequency.value=f/2; o2.connect(g2); g2.connect(gain);
+      g2.gain.setValueAtTime(0,t); g2.gain.linearRampToValueAtTime(.08,t+.05);
+      g2.gain.exponentialRampToValueAtTime(.001,t+3); o2.start(t); o2.stop(t+3.2);
+    }
+    timer=setTimeout(note, 1100+rnd()*1400);
+  }
+  let seed=12345; function rnd(){ seed=(seed*1664525+1013904223)%4294967296; return seed/4294967296; }
+  return {
+    toggle(){
+      if(!ctx){ ctx=new (window.AudioContext||window.webkitAudioContext)();
+        gain=ctx.createGain(); gain.gain.value=.5; gain.connect(ctx.destination); }
+      on=!on;
+      if(on){ ctx.resume&&ctx.resume(); note(); $("#mus").textContent="♪"; $("#mus").style.color="var(--accent)"; }
+      else { clearTimeout(timer); $("#mus").textContent="♪̶"; $("#mus").style.color="var(--ink-soft)"; }
+    }
+  };
+})();
+$("#mus").onclick=()=>Music.toggle();
+
+/* ---------- 7. 用 story.js 的内容填充开篇页 ---------- */
+(function initOpening(){
+  const o = window.STORY && window.STORY.opening; if(!o) return;
+  if(o.title){ document.querySelector("#startScreen .big-title").textContent=o.title; }
+  if(o.subtitle){ document.querySelector("#startScreen .subtitle").textContent=o.subtitle; }
+  if(o.poem){ document.querySelector("#startScreen .poem").innerHTML=o.poem.join("<br>"); }
+})();
+</script>
+</body>
+</html>
